@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ভিডিও আনলক</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #0f1115);
+    --card: var(--tg-theme-secondary-bg-color, #1a1d24);
+    --text: var(--tg-theme-text-color, #f2f4f8);
+    --hint: var(--tg-theme-hint-color, #8b93a5);
+    --accent: var(--tg-theme-button-color, #3b82f6);
+    --accent-text: var(--tg-theme-button-text-color, #ffffff);
+    --ok: #22c55e;
+    --err: #ef4444;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Bengali", "Hind Siliguri", Roboto, sans-serif; }
+  body { padding: 16px 14px 90px; min-height: 100vh; }
+  h1 { font-size: 20px; margin: 4px 0 2px; }
+  .sub { color: var(--hint); font-size: 13px; margin-bottom: 16px; }
+
+  .list { display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--card); border-radius: var(--radius); overflow: hidden; }
+  .thumb { width: 100%; aspect-ratio: 16/9; background: #000 center/cover no-repeat; position: relative; }
+  .thumb.empty { display: flex; align-items: center; justify-content: center; font-size: 42px;
+    background: linear-gradient(135deg, #1e293b, #0f172a); }
+  .badge { position: absolute; top: 10px; right: 10px; padding: 4px 10px; font-size: 12px; font-weight: 600;
+    border-radius: 999px; background: rgba(0,0,0,.65); color: #fff; backdrop-filter: blur(4px); }
+  .badge.ok { background: rgba(34,197,94,.9); }
+  .body { padding: 12px 14px 14px; }
+  .title { font-size: 16px; font-weight: 700; margin: 0 0 4px; line-height: 1.35; }
+  .desc { font-size: 13px; color: var(--hint); margin: 0 0 10px; line-height: 1.45; }
+  .progress { height: 8px; background: rgba(127,127,127,.25); border-radius: 99px; overflow: hidden; }
+  .progress > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .35s; }
+  .progress.done > i { background: var(--ok); }
+  .segs { display: flex; gap: 5px; }
+  .segs > i { flex: 1; height: 10px; border-radius: 99px; background: rgba(127,127,127,.25); transition: background .3s; }
+  .segs > i.on { background: var(--accent); }
+  .segs.done > i.on { background: var(--ok); }
+  .count-big { font-size: 15px; font-weight: 800; margin: 8px 0 12px; display: flex; justify-content: space-between; align-items: baseline; }
+  .count-big small { font-weight: 500; color: var(--hint); font-size: 12px; }
+  .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--hint); margin: 6px 0 12px; }
+  button.btn { width: 100%; padding: 13px; font-size: 15px; font-weight: 700; border: 0; border-radius: 12px;
+    background: var(--accent); color: var(--accent-text); cursor: pointer; }
+  button.btn.ok { background: var(--ok); color: #fff; }
+  button.btn:disabled { opacity: .55; cursor: default; }
+
+  .center { text-align: center; padding: 60px 20px; color: var(--hint); }
+  .center .big { font-size: 54px; margin-bottom: 10px; }
+  .spinner { width: 34px; height: 34px; border: 3px solid rgba(127,127,127,.3); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 30px); opacity: 0;
+    background: #111827; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 14px; max-width: 90%;
+    text-align: center; transition: .25s; z-index: 50; pointer-events: none; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.err { background: #7f1d1d; }
+  .toast.ok { background: #14532d; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.9); z-index: 40; display: none;
+    align-items: center; justify-content: center; flex-direction: column; padding: 20px; text-align: center; }
+  .overlay.show { display: flex; }
+  .overlay .count { font-size: 64px; font-weight: 800; margin: 10px 0; }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 45; display: none; flex-direction: column; }
+  .modal.show { display: flex; }
+  .modal header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; color: #fff; }
+  .modal header b { font-size: 15px; padding-right: 10px; }
+  .modal header button { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 10px; padding: 8px 14px; font-size: 14px; }
+  .modal video { width: 100%; flex: 1; min-height: 0; background: #000; }
+</style>
+</head>
+<body>
+
+<h1 id="hello">🎬 ভিডিও লাইব্রেরি</h1>
+<div class="sub">অ্যাড দেখুন, ভিডিও আনলক করুন</div>
+<div id="app"><div class="center"><div class="spinner"></div>লোড হচ্ছে...</div></div>
+
+<div class="modal" id="player">
+  <header><b id="playerTitle"></b><button id="playerClose">বন্ধ</button></header>
+  <video id="playerVideo" controls playsinline controlsList="nodownload"></video>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const app = document.getElementById('app');
+  let cfg = null;
+  let videos = [];
+  let busy = false;
+  let userId = '';
+
+  if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor('secondary_bg_color'); } catch (e) {} }
+
+  // ── helpers ──
+  const $ = (id) => document.getElementById(id);
+  function el(tag, attrs, children) {
+    const n = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => {
+      if (k === 'class') n.className = v;
+      else if (k === 'text') n.textContent = v;
+      else if (k === 'style') n.style.cssText = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v);
+    });
+    (children || []).forEach((c) => n.appendChild(c));
+    return n;
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  let toastTimer;
+  function toast(msg, type) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = 'toast show ' + (type || '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.className = 'toast'), 3200);
+  }
+
+  const ERRORS = {
+    too_fast: 'অ্যাডটি পুরোপুরি দেখুন, তারপর আবার চেষ্টা করুন।',
+    invalid_ad_session: 'সেশন মেয়াদোত্তীর্ণ। আবার অ্যাড দেখুন।',
+    expired: 'সেশন মেয়াদোত্তীর্ণ। আবার অ্যাড দেখুন।',
+    video_not_found: 'ভিডিওটি আর পাওয়া যাচ্ছে না।',
+    locked: 'ভিডিওটি এখনো লক করা আছে।',
+    no_ad: 'এখন কোনো অ্যাড পাওয়া যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।',
+  };
+
+  async function api(method, url, body) {
+    const res = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'x-init-data': tg ? tg.initData : '' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const err = new Error(data.error || 'server_error');
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function showMessage(icon, text) {
+    app.innerHTML = '';
+    app.appendChild(el('div', { class: 'center' }, [
+      el('div', { class: 'big', text: icon }),
+      el('div', { text: text }),
+    ]));
+  }
+
+  // ── Monetag SDK ──
+  function loadSdk() {
+    return new Promise((resolve, reject) => {
+      if (!cfg.zoneId) return reject(new Error('no_zone'));
+      const s = document.createElement('script');
+      s.src = cfg.sdkSrc;
+      s.setAttribute('data-zone', cfg.zoneId);
+      s.setAttribute('data-sdk', 'show_' + cfg.zoneId);
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('sdk_load_failed'));
+      document.head.appendChild(s);
+    });
+  }
+
+  // ── Rendering ──
+  function render() {
+    app.innerHTML = '';
+    if (!videos.length) return showMessage('📭', 'এখনো কোনো ভিডিও যোগ করা হয়নি।');
+    const list = el('div', { class: 'list' });
+    videos.forEach((v) => list.appendChild(card(v)));
+    app.appendChild(list);
+  }
+
+  // অ্যাড দেখার মাত্রা: ১০ বা কমের জন্য খণ্ড-খণ্ড বার, বেশি হলে একটানা বার
+  function progressEl(v) {
+    if (v.required <= 10) {
+      const segs = el('div', { class: 'segs' + (v.unlocked ? ' done' : '') });
+      for (let i = 0; i < v.required; i++) segs.appendChild(el('i', { class: i < v.progress ? 'on' : '' }));
+      return segs;
+    }
+    const pct = Math.round((v.progress / v.required) * 100);
+    return el('div', { class: 'progress' + (v.unlocked ? ' done' : '') }, [el('i', { style: 'width:' + pct + '%' })]);
+  }
+
+  function card(v) {
+    const thumb = v.thumbnail
+      ? el('div', { class: 'thumb', style: 'background-image:url("' + v.thumbnail.replace(/"/g, '%22') + '")' })
+      : el('div', { class: 'thumb empty', text: '🎞️' });
+    thumb.appendChild(el('span', { class: 'badge' + (v.unlocked ? ' ok' : ''), text: v.unlocked ? '✅ আনলকড' : '🔒 লকড' }));
+
+    const btn = el('button', {
+      class: 'btn' + (v.unlocked ? ' ok' : ''),
+      text: v.unlocked ? '▶ ভিডিও দেখুন' : '📺 অ্যাড দেখুন (' + (v.progress + 1) + '/' + v.required + ')',
+      onclick: () => (v.unlocked ? playVideo(v) : watchAd(v)),
+    });
+    btn.dataset.id = v.id;
+
+    const body = el('div', { class: 'body' }, [
+      el('h3', { class: 'title', text: v.title }),
+      v.description ? el('p', { class: 'desc', text: v.description }) : null,
+      el('div', { class: 'count-big' }, [
+        el('span', { text: (v.unlocked ? '✅ ' : '📺 ') + v.progress + '/' + v.required }),
+        el('small', { text: 'অ্যাড দেখা হয়েছে' }),
+      ]),
+      progressEl(v),
+      el('div', { style: 'height:12px' }),
+      btn,
+    ].filter(Boolean));
+
+    return el('div', { class: 'card', 'data-card': v.id }, [thumb, body]);
+  }
+
+  function setBusy(on) {
+    busy = on;
+    document.querySelectorAll('button.btn').forEach((b) => (b.disabled = on));
+  }
+
+  // ── Actions ──
+  async function watchAd(v) {
+    if (busy) return;
+    setBusy(true);
+    const btn = document.querySelector('button.btn[data-id="' + v.id + '"]');
+    let result = null;
+    try {
+      // অ্যাড ক্লিকের সাথে সাথেই চালু করতে হয় (পপআপ ব্লক এড়াতে), তাই আগে কল করছি
+      let adFailed = null;
+      if (!cfg.testMode) {
+        const fn = window['show_' + cfg.zoneId];
+        if (typeof fn !== 'function') throw new Error('no_ad');
+        try {
+          const p = fn();
+          if (p && typeof p.catch === 'function') p.catch((e) => { adFailed = e || new Error('no_ad'); });
+        } catch (e) { throw new Error('no_ad'); }
+      }
+
+      const start = await api('POST', '/api/app/ad/start', { videoId: v.id });
+      if (start.unlocked) { await refresh(); return; }
+
+      // টাইমার: শেষ হলে কাউন্ট হবে
+      const secs = Math.max(cfg.minAdSeconds, 1);
+      for (let i = secs; i > 0; i--) {
+        if (adFailed) throw new Error('no_ad');
+        if (btn) btn.textContent = '⏳ ' + i + ' সেকেন্ড অপেক্ষা করুন...';
+        await sleep(1000);
+      }
+      if (adFailed) throw new Error('no_ad');
+
+      result = await api('POST', '/api/app/ad/complete', { videoId: v.id, nonce: start.nonce });
+      v.progress = result.progress;
+      v.required = result.required;
+      v.unlocked = result.unlocked;
+    } catch (e) {
+      handleError(e);
+    } finally {
+      setBusy(false);
+      render(); // বাটনের লেখা ও মাত্রা নতুন করে আঁকবে
+    }
+    if (result) {
+      if (result.unlocked) {
+        toast('🎉 ভিডিও আনলক হয়েছে!', 'ok');
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+      } else {
+        toast('✅ ' + result.progress + '/' + result.required + ' টি অ্যাড কাউন্ট হয়েছে', 'ok');
+      }
+    }
+  }
+
+  const DIRECT = /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i;
+
+  async function playVideo(v) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { url, title } = await api('GET', '/api/app/video/' + encodeURIComponent(v.id) + '/link');
+      if (DIRECT.test(url)) {
+        $('playerTitle').textContent = title;
+        const vid = $('playerVideo');
+        vid.src = url;
+        $('player').classList.add('show');
+        vid.play().catch(() => {});
+      } else if (/^(https?:\/\/)?t\.me\//i.test(url) && tg && tg.openTelegramLink) {
+        tg.openTelegramLink(url);
+      } else if (tg && tg.openLink) {
+        tg.openLink(url);
+      } else {
+        window.open(url, '_blank');
+      }
+    } catch (e) {
+      handleError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  $('playerClose').onclick = () => {
+    const vid = $('playerVideo');
+    vid.pause(); vid.removeAttribute('src'); vid.load();
+    $('player').classList.remove('show');
+  };
+
+  function handleError(e) {
+    if (e.status === 403 && e.message === 'banned') return showMessage('⛔', 'আপনাকে ব্লক করা হয়েছে।');
+    if (e.status === 401) return showMessage('⚠️', 'সেশন যাচাই ব্যর্থ। বটের মাধ্যমে অ্যাপটি আবার খুলুন।');
+    toast(ERRORS[e.message] || 'কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন।', 'err');
+  }
+
+  async function refresh() {
+    const data = await api('GET', '/api/app/init');
+    videos = data.videos;
+    render();
+  }
+
+  // ── Boot ──
+  (async function boot() {
+    if (!tg || !tg.initData) {
+      return showMessage('🤖', 'এই অ্যাপটি টেলিগ্রাম বটের ভেতর থেকে খুলুন।');
+    }
+    try {
+      const data = await api('GET', '/api/app/init');
+      cfg = data.config;
+      videos = data.videos;
+      userId = data.user.id;
+      if (data.user.firstName) $('hello').textContent = '🎬 হ্যালো, ' + data.user.firstName;
+
+      if (!cfg.testMode) {
+        try { await loadSdk(); } catch (e) { console.warn('Ad SDK লোড হয়নি:', e.message); }
+      }
+      render();
+    } catch (e) {
+      if (e.status === 403 && e.message === 'banned') return showMessage('⛔', 'আপনাকে ব্লক করা হয়েছে।');
+      if (e.status === 401) return showMessage('⚠️', 'সেশন যাচাই ব্যর্থ। বটের মাধ্যমে অ্যাপটি আবার খুলুন।');
+      showMessage('😕', 'লোড করা যায়নি। একটু পর আবার চেষ্টা করুন।');
+    }
+  })();
+})();
+</script>
+</body>
+</html>
+1
